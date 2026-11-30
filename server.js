@@ -13,6 +13,27 @@ const app = express();
 app.use(express.json({ limit: "1mb" }));
 app.use(express.static(path.join(__dirname, "public")));
 
+let initPromise = null;
+function ensureInitialized() {
+  if (!initPromise) {
+    initPromise = initStorage().catch((err) => {
+      initPromise = null;
+      throw err;
+    });
+  }
+  return initPromise;
+}
+
+app.use("/api", async (req, res, next) => {
+  try {
+    await ensureInitialized();
+    next();
+  } catch (err) {
+    console.error("Storage initialization failed:", err);
+    res.status(500).json({ error: "Database initialization failed." });
+  }
+});
+
 // --- Storage Abstraction (PostgreSQL in production, local JSON fallback for dev) ---
 let pool = null;
 
@@ -50,6 +71,7 @@ async function initStorage() {
 
   pool = new Pool({
     connectionString: DATABASE_URL,
+    max: 3,
     ssl:
       process.env.DATABASE_SSL === "false" || isLocalHost
         ? false
@@ -352,13 +374,17 @@ app.get("*", (req, res) => {
   res.sendFile(path.join(__dirname, "public", "index.html"));
 });
 
-initStorage()
-  .then(() => {
-    app.listen(PORT, () => {
-      console.log(`Amount Calculator running on port ${PORT}`);
+if (require.main === module) {
+  ensureInitialized()
+    .then(() => {
+      app.listen(PORT, () => {
+        console.log(`Amount Calculator running on port ${PORT}`);
+      });
+    })
+    .catch((err) => {
+      console.error("Failed to initialize storage:", err);
+      process.exit(1);
     });
-  })
-  .catch((err) => {
-    console.error("Failed to initialize storage:", err);
-    process.exit(1);
-  });
+}
+
+module.exports = app;
