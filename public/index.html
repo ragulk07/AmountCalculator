@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Amount Calculator</title>
+<style>
+:root{--bg:#f5f6f8;--card:#fff;--text:#1b1f24;--muted:#6b7280;--line:#e3e6ea;--accent:#2563eb;--pos:#15803d;--neg:#b91c1c;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14171b;--card:#1d2127;--text:#e8eaed;--muted:#9aa3ad;--line:#2c323a;--accent:#60a5fa;--pos:#4ade80;--neg:#f87171;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#14171b;--card:#1d2127;--text:#e8eaed;--muted:#9aa3ad;--line:#2c323a;--accent:#60a5fa;--pos:#4ade80;--neg:#f87171;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.4}
+main{max-width:720px;margin:0 auto;padding:20px 16px 48px}
+.topbar{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:4px;flex-wrap:wrap}
+h1{font-size:1.4rem;margin:0}
+.controls{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.status{font-size:.78rem;color:var(--muted);padding:4px 8px;border:1px solid var(--line);border-radius:999px;background:var(--card)}
+.status.err-s{color:var(--neg);border-color:var(--neg)}
+.sub{color:var(--muted);margin:0 0 16px;font-size:.9rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+input{flex:1;min-width:120px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text);font-size:1rem;min-height:42px}
+button{padding:10px 14px;border:0;border-radius:8px;background:var(--accent);color:#fff;font-size:.95rem;cursor:pointer;min-height:42px;touch-action:manipulation}
+button:disabled{opacity:.55;cursor:not-allowed}
+button.ghost{background:transparent;color:var(--muted);border:1px solid var(--line)}
+button.sm{padding:6px 10px;font-size:.82rem;min-height:32px}
+button.icon-del{background:transparent;border:0;color:var(--muted);padding:2px 6px;min-height:24px;font-size:.9rem;line-height:1;border-radius:4px}
+button.icon-del:hover{color:var(--neg)}
+.grand{display:flex;justify-content:space-between;align-items:center;font-weight:600}
+.pos{color:var(--pos)}.neg{color:var(--neg)}
+.head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}
+.name{font-weight:600;font-size:1.05rem;word-break:break-word}
+.total{font-size:1.3rem;font-weight:700;white-space:nowrap}
+.hist{margin-top:10px;border-top:1px solid var(--line);padding-top:8px;font-size:.88rem;max-height:240px;overflow-y:auto}
+.hist-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 0}
+.hist span.d{color:var(--muted);flex:1;min-width:0;word-break:break-word}
+.hist-right{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.empty{color:var(--muted);text-align:center;padding:24px 0}
+.err{color:var(--neg);font-size:.85rem;margin-top:6px;min-height:1em}
+.banner{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;font-size:.9rem}
+.pin-overlay{position:fixed;inset:0;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:16px;z-index:100}
+.pin-box{width:100%;max-width:360px}
+.pin-box label.chk{display:flex;align-items:center;gap:8px;font-size:.88rem;color:var(--muted);margin-top:10px;cursor:pointer}
+.pin-box label.chk input{flex:0;min-width:auto;min-height:auto;width:16px;height:16px}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+
+<div id="pinOverlay" class="pin-overlay hidden">
+  <div class="card pin-box">
+    <h2 style="margin:0 0 6px;font-size:1.2rem">Enter PIN</h2>
+    <p class="sub" style="margin-bottom:12px">This tracker is protected by a PIN.</p>
+    <div class="row">
+      <input id="pinInput" type="password" inputmode="numeric" placeholder="PIN" autocomplete="current-password">
+      <button id="pinSubmit">Unlock</button>
+    </div>
+    <label class="chk"><input type="checkbox" id="pinRemember" checked> Remember on this device</label>
+    <div class="err" id="pinErr"></div>
+  </div>
+</div>
+
+<main id="appMain">
+  <div class="topbar">
+    <h1>Amount Calculator</h1>
+    <div class="controls">
+      <span id="syncStatus" class="status">Connecting...</span>
+      <button id="refreshBtn" class="ghost sm" type="button" title="Refresh from server">Refresh</button>
+      <button id="themeBtn" class="ghost sm" type="button" title="Toggle light/dark theme">Theme</button>
+    </div>
+  </div>
+  <p class="sub">Add people, then enter +amount to add or −amount to subtract. Synced across PC &amp; mobile.</p>
+
+  <div id="importBanner" class="card banner hidden">
+    <span>Found saved local data from this browser. Import it to cloud storage?</span>
+    <div style="display:flex;gap:6px">
+      <button id="importBtn" class="sm" type="button">Import</button>
+      <button id="dismissImportBtn" class="ghost sm" type="button">Dismiss</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <input id="pname" placeholder="Person name" autocomplete="off">
+      <button id="addp" type="button">Add person</button>
+    </div>
+    <div class="err" id="perr"></div>
+  </div>
+
+  <div class="card grand"><span>Total of all persons</span><span id="grand">0.00</span></div>
+
+  <div id="list"></div>
+</main>
+
+<script>
+var LOCAL_LEGACY_KEY = "amountCalc.v1";
+var PIN_STORAGE_KEY = "amountCalc.pin";
+var THEME_KEY = "amountCalc.theme";
+var data = { persons: [] };
+var currentPin = "";
+var busy = false;
+
+function getSavedTheme() {
+  try { return localStorage.getItem(THEME_KEY) || ""; } catch (e) { return ""; }
+}
+function applyTheme(t) {
+  if (t === "dark" || t === "light") {
+    document.documentElement.setAttribute("data-theme", t);
+  } else {
+    document.documentElement.removeAttribute("data-theme");
+  }
+}
+applyTheme(getSavedTheme());
+
+document.getElementById("themeBtn").onclick = function () {
+  var cur = document.documentElement.getAttribute("data-theme");
+  var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+  var next = cur ? (cur === "dark" ? "light" : "dark") : (prefersDark ? "light" : "dark");
+  applyTheme(next);
+  try { localStorage.setItem(THEME_KEY, next); } catch (e) {}
+};
+
+function setStatus(text, isErr) {
+  var el = document.getElementById("syncStatus");
+  el.textContent = text;
+  el.className = isErr ? "status err-s" : "status";
+}
+
+function getStoredPin() {
+  try {
+    return sessionStorage.getItem(PIN_STORAGE_KEY) || localStorage.getItem(PIN_STORAGE_KEY) || "";
+  } catch (e) { return ""; }
+}
+
+function savePin(pin, remember) {
+  currentPin = pin;
+  try {
+    sessionStorage.setItem(PIN_STORAGE_KEY, pin);
+    if (remember) localStorage.setItem(PIN_STORAGE_KEY, pin);
+  } catch (e) {}
+}
+
+function clearPin() {
+  currentPin = "";
+  try {
+    sessionStorage.removeItem(PIN_STORAGE_KEY);
+    localStorage.removeItem(PIN_STORAGE_KEY);
+  } catch (e) {}
+}
+
+async function api(url, opts) {
+  opts = opts || {};
+  var headers = Object.assign({ "Content-Type": "application/json" }, opts.headers || {});
+  if (currentPin) headers["x-app-pin"] = currentPin;
+  var res = await fetch(url, Object.assign({}, opts, { headers: headers }));
+  if (res.status === 401) {
+    clearPin();
+    showPinPrompt("Session locked. Enter PIN.");
+    throw new Error("Unauthorized");
+  }
+  var body = await res.json().catch(function () { return {}; });
+  if (!res.ok) {
+    throw new Error(body.error || "Request failed (" + res.status + ")");
+  }
+  return body;
+}
+
+function showPinPrompt(msg) {
+  document.getElementById("pinOverlay").classList.remove("hidden");
+  document.getElementById("pinErr").textContent = msg || "";
+  setTimeout(function () { document.getElementById("pinInput").focus(); }, 50);
+}
+
+function hidePinPrompt() {
+  document.getElementById("pinOverlay").classList.add("hidden");
+  document.getElementById("pinErr").textContent = "";
+}
+
+function fmt(n) {
+  return n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+function cls(n) { return n < 0 ? "neg" : (n > 0 ? "pos" : ""); }
+function total(p) { return p.tx.reduce(function (s, t) { return s + t.amt; }, 0); }
+function el(tag, cn, txt) {
+  var e = document.createElement(tag);
+  if (cn) e.className = cn;
+  if (txt !== undefined) e.textContent = txt;
+  return e;
+}
+
+function checkLegacyImport() {
+  try {
+    var raw = localStorage.getItem(LOCAL_LEGACY_KEY);
+    if (!raw) return;
+    var parsed = JSON.parse(raw);
+    if (parsed && Array.isArray(parsed.persons) && parsed.persons.length > 0) {
+      document.getElementById("importBanner").classList.remove("hidden");
+    }
+  } catch (e) {}
+}
+
+async function loadData() {
+  setStatus("Syncing...", false);
+  try {
+    var res = await api("/api/persons");
+    data.persons = res.persons || [];
+    render();
+    setStatus("Synced", false);
+    checkLegacyImport();
+  } catch (err) {
+    if (err.message !== "Unauthorized") {
+      setStatus("Offline / Waking up", true);
+    }
+  }
+}
+
+function render() {
+  var list = document.getElementById("list");
+  list.textContent = "";
+  var g = 0;
+
+  if (!data.persons.length) {
+    list.appendChild(el("div", "empty", "No persons added yet."));
+  }
+
+  data.persons.forEach(function (p) {
+    var t = total(p);
+    g += t;
+    var c = el("div", "card");
+    var head = el("div", "head");
+    head.appendChild(el("div", "name", p.name));
+    head.appendChild(el("div", "total " + cls(t), fmt(t)));
+    c.appendChild(head);
+
+    var row = el("div", "row");
+    var amt = document.createElement("input");
+    amt.placeholder = "+500 or -200";
+    amt.inputMode = "text";
+    var note = document.createElement("input");
+    note.placeholder = "Details (optional)";
+    var ok = el("button", "", "Apply");
+    ok.type = "button";
+    var err = el("div", "err");
+
+    async function apply() {
+      if (busy) return;
+      var v = amt.value.replace(/[,\s]/g, "").replace(/[−–]/g, "-");
+      if (!/^[+-]?\d+(\.\d+)?$/.test(v)) {
+        err.textContent = "Enter a number like +500 or -200.";
+        return;
+      }
+      err.textContent = "";
+      busy = true;
+      ok.disabled = true;
+      setStatus("Saving...", false);
+      try {
+        await api("/api/persons/" + encodeURIComponent(p.id) + "/tx", {
+          method: "POST",
+          body: JSON.stringify({ amt: parseFloat(v), note: note.value.trim() })
+        });
+        await loadData();
+      } catch (e) {
+        err.textContent = e.message;
+        setStatus("Error", true);
+      } finally {
+        busy = false;
+        ok.disabled = false;
+      }
+    }
+
+    ok.onclick = apply;
+    amt.onkeydown = note.onkeydown = function (e) { if (e.key === "Enter") apply(); };
+    row.appendChild(amt);
+    row.appendChild(note);
+    row.appendChild(ok);
+    c.appendChild(row);
+    c.appendChild(err);
+
+    if (p.tx.length) {
+      var h = el("div", "hist");
+      p.tx.forEach(function (x) {
+        var r = el("div", "hist-row");
+        var left = el("span", "d", new Date(x.date).toLocaleString() + (x.note ? " · " + x.note : ""));
+        var rightWrap = el("span", "hist-right");
+        var right = el("span", cls(x.amt), (x.amt > 0 ? "+" : "") + fmt(x.amt));
+        var txDel = el("button", "icon-del", "×");
+        txDel.type = "button";
+        txDel.title = "Delete entry";
+        var txArmed = false, txTm;
+        txDel.onclick = async function () {
+          if (!txArmed) {
+            txArmed = true;
+            txDel.textContent = "Delete?";
+            txDel.style.color = "var(--neg)";
+            txTm = setTimeout(function () {
+              txArmed = false;
+              txDel.textContent = "×";
+              txDel.style.color = "";
+            }, 2500);
+            return;
+          }
+          clearTimeout(txTm);
+          txDel.disabled = true;
+          try {
+            await api("/api/tx/" + encodeURIComponent(x.id), { method: "DELETE" });
+            await loadData();
+          } catch (e) {
+            setStatus("Error", true);
+            txDel.disabled = false;
+          }
+        };
+        rightWrap.appendChild(right);
+        rightWrap.appendChild(txDel);
+        r.appendChild(left);
+        r.appendChild(rightWrap);
+        h.appendChild(r);
+      });
+      c.appendChild(h);
+    }
+
+    var del = el("button", "ghost", "Delete person");
+    del.type = "button";
+    del.style.marginTop = "10px";
+    var armed = false, tm;
+    del.onclick = async function () {
+      if (!armed) {
+        armed = true;
+        del.textContent = "Tap again to confirm delete";
+        del.style.color = "var(--neg)";
+        del.style.borderColor = "var(--neg)";
+        tm = setTimeout(function () {
+          armed = false;
+          del.textContent = "Delete person";
+          del.style.color = "";
+          del.style.borderColor = "";
+        }, 3000);
+        return;
+      }
+      clearTimeout(tm);
+      del.disabled = true;
+      setStatus("Deleting...", false);
+      try {
+        await api("/api/persons/" + encodeURIComponent(p.id), { method: "DELETE" });
+        await loadData();
+      } catch (e) {
+        setStatus("Error", true);
+        del.disabled = false;
+      }
+    };
+    c.appendChild(del);
+    list.appendChild(c);
+  });
+
+  var ge = document.getElementById("grand");
+  ge.textContent = fmt(g);
+  ge.className = cls(g);
+}
+
+async function addPerson() {
+  if (busy) return;
+  var inp = document.getElementById("pname");
+  var n = inp.value.trim();
+  var er = document.getElementById("perr");
+  var btn = document.getElementById("addp");
+  if (!n) { er.textContent = "Enter a name."; return; }
+  er.textContent = "";
+  busy = true;
+  btn.disabled = true;
+  setStatus("Saving...", false);
+  try {
+    await api("/api/persons", {
+      method: "POST",
+      body: JSON.stringify({ name: n })
+    });
+    inp.value = "";
+    await loadData();
+  } catch (e) {
+    er.textContent = e.message;
+    setStatus("Error", true);
+  } finally {
+    busy = false;
+    btn.disabled = false;
+  }
+}
+
+document.getElementById("addp").onclick = addPerson;
+document.getElementById("pname").onkeydown = function (e) { if (e.key === "Enter") addPerson(); };
+document.getElementById("refreshBtn").onclick = loadData;
+
+document.getElementById("importBtn").onclick = async function () {
+  var btn = document.getElementById("importBtn");
+  btn.disabled = true;
+  try {
+    var parsed = JSON.parse(localStorage.getItem(LOCAL_LEGACY_KEY) || "{}");
+    await api("/api/import", {
+      method: "POST",
+      body: JSON.stringify({ persons: parsed.persons || [] })
+    });
+    localStorage.removeItem(LOCAL_LEGACY_KEY);
+    document.getElementById("importBanner").classList.add("hidden");
+    await loadData();
+  } catch (e) {
+    setStatus("Import failed", true);
+    btn.disabled = false;
+  }
+};
+
+document.getElementById("dismissImportBtn").onclick = function () {
+  document.getElementById("importBanner").classList.add("hidden");
+};
+
+async function submitPin() {
+  var pin = document.getElementById("pinInput").value.trim();
+  var remember = document.getElementById("pinRemember").checked;
+  var err = document.getElementById("pinErr");
+  if (!pin) { err.textContent = "Enter PIN."; return; }
+  err.textContent = "";
+  try {
+    await api("/api/auth/verify", {
+      method: "POST",
+      body: JSON.stringify({ pin: pin })
+    });
+    savePin(pin, remember);
+    document.getElementById("pinInput").value = "";
+    hidePinPrompt();
+    await loadData();
+  } catch (e) {
+    err.textContent = e.message || "Incorrect PIN.";
+  }
+}
+
+document.getElementById("pinSubmit").onclick = submitPin;
+document.getElementById("pinInput").onkeydown = function (e) { if (e.key === "Enter") submitPin(); };
+
+async function init() {
+  try {
+    var status = await fetch("/api/auth/status").then(function (r) { return r.json(); });
+    if (status.pinRequired) {
+      var saved = getStoredPin();
+      if (saved) {
+        currentPin = saved;
+        await loadData();
+      } else {
+        setStatus("Locked", false);
+        showPinPrompt("");
+      }
+    } else {
+      await loadData();
+    }
+  } catch (e) {
+    setStatus("Offline / Waking up", true);
+  }
+}
+
+init();
+</script>
+</body>
+</html>

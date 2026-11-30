@@ -1,0 +1,16 @@
+{
+  "name": "amount-calculator",
+  "version": "1.0.0",
+  "description": "PC & mobile accessible Amount Calculator with persistent storage for Render",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "pg": "^8.13.1"
+  }
+}

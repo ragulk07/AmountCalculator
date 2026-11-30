@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Amount Calculator</title>
+<style>
+:root{--bg:#f5f6f8;--card:#fff;--text:#1b1f24;--muted:#6b7280;--line:#e3e6ea;--accent:#2563eb;--pos:#15803d;--neg:#b91c1c;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14171b;--card:#1d2127;--text:#e8eaed;--muted:#9aa3ad;--line:#2c323a;--accent:#60a5fa;--pos:#4ade80;--neg:#f87171;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#14171b;--card:#1d2127;--text:#e8eaed;--muted:#9aa3ad;--line:#2c323a;--accent:#60a5fa;--pos:#4ade80;--neg:#f87171;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.4}
+main{max-width:720px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:1.4rem;margin:0 0 4px}
+.sub{color:var(--muted);margin:0 0 16px;font-size:.9rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+input{flex:1;min-width:120px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text);font-size:1rem}
+button{padding:10px 14px;border:0;border-radius:8px;background:var(--accent);color:#fff;font-size:.95rem;cursor:pointer}
+button.ghost{background:transparent;color:var(--muted);border:1px solid var(--line)}
+.grand{display:flex;justify-content:space-between;align-items:center;font-weight:600}
+.pos{color:var(--pos)}.neg{color:var(--neg)}
+.head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}
+.name{font-weight:600;font-size:1.05rem}
+.total{font-size:1.3rem;font-weight:700}
+.hist{margin-top:10px;border-top:1px solid var(--line);padding-top:8px;font-size:.88rem;max-height:220px;overflow-y:auto}
+.hist div{display:flex;justify-content:space-between;gap:8px;padding:3px 0}
+.hist span.d{color:var(--muted)}
+.empty{color:var(--muted);text-align:center;padding:24px 0}
+.err{color:var(--neg);font-size:.85rem;margin-top:6px;min-height:1em}
+</style>
+</head>
+<body>
+<main>
+<h1>Amount Calculator</h1>
+<p class="sub">Add people, then enter +amount to add or −amount to subtract from their total.</p>
+
+<div class="card">
+  <div class="row">
+    <input id="pname" placeholder="Person name" autocomplete="off">
+    <button id="addp">Add person</button>
+  </div>
+  <div class="err" id="perr"></div>
+</div>
+
+<div class="card grand"><span>Total of all persons</span><span id="grand">0.00</span></div>
+
+<div id="list"></div>
+</main>
+<script>
+var KEY="amountCalc.v1", data={persons:[]};
+function load(){try{var r=localStorage.getItem(KEY);if(r){var d=JSON.parse(r);if(d&&Array.isArray(d.persons))data=d;}}catch(e){}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(data));}catch(e){}}
+function fmt(n){return n.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});}
+function cls(n){return n<0?"neg":(n>0?"pos":"");}
+function total(p){return p.tx.reduce(function(s,t){return s+t.amt;},0);}
+function el(tag,cn,txt){var e=document.createElement(tag);if(cn)e.className=cn;if(txt!==undefined)e.textContent=txt;return e;}
+
+function render(){
+  var list=document.getElementById("list");list.textContent="";
+  var g=0;
+  if(!data.persons.length){list.appendChild(el("div","empty","No persons added yet."));}
+  data.persons.forEach(function(p){
+    var t=total(p);g+=t;
+    var c=el("div","card");
+    var head=el("div","head");
+    head.appendChild(el("div","name",p.name));
+    head.appendChild(el("div","total "+cls(t),fmt(t)));
+    c.appendChild(head);
+
+    var row=el("div","row");
+    var amt=document.createElement("input");amt.placeholder="+500 or -200";amt.inputMode="text";
+    var note=document.createElement("input");note.placeholder="Details (optional)";
+    var ok=el("button","","Apply");
+    var err=el("div","err");
+    function apply(){
+      var v=amt.value.replace(/[,\s]/g,"").replace(/[−–]/g,"-");
+      if(!/^[+-]?\d+(\.\d+)?$/.test(v)){err.textContent="Enter a number like +500 or -200.";return;}
+      p.tx.unshift({amt:parseFloat(v),note:note.value.trim(),date:new Date().toISOString()});
+      save();render();
+    }
+    ok.onclick=apply;
+    amt.onkeydown=note.onkeydown=function(e){if(e.key==="Enter")apply();};
+    row.appendChild(amt);row.appendChild(note);row.appendChild(ok);
+    c.appendChild(row);c.appendChild(err);
+
+    var del=el("button","ghost","Delete person");
+    del.style.marginTop="8px";
+    var armed=false,tm;
+    del.onclick=function(){
+      if(!armed){armed=true;del.textContent="Tap again to confirm delete";del.style.color="var(--neg)";del.style.borderColor="var(--neg)";tm=setTimeout(function(){armed=false;del.textContent="Delete person";del.style.color="";del.style.borderColor="";},3000);return;}
+      clearTimeout(tm);data.persons=data.persons.filter(function(x){return x.id!==p.id;});save();render();
+    };
+
+    if(p.tx.length){
+      var h=el("div","hist");
+      p.tx.forEach(function(x,i){
+        var r=el("div");
+        var left=el("span","d",new Date(x.date).toLocaleString()+(x.note?" · "+x.note:""));
+        var right=el("span",cls(x.amt),(x.amt>0?"+":"")+fmt(x.amt));
+        r.appendChild(left);r.appendChild(right);h.appendChild(r);
+      });
+      c.appendChild(h);
+    }
+    c.appendChild(del);
+    list.appendChild(c);
+  });
+  var ge=document.getElementById("grand");ge.textContent=fmt(g);ge.className=cls(g);
+}
+
+document.getElementById("addp").onclick=addPerson;
+document.getElementById("pname").onkeydown=function(e){if(e.key==="Enter")addPerson();};
+function addPerson(){
+  var inp=document.getElementById("pname"),n=inp.value.trim(),er=document.getElementById("perr");
+  if(!n){er.textContent="Enter a name.";return;}
+  er.textContent="";
+  data.persons.push({id:Date.now()+"-"+Math.random().toString(36).slice(2,7),name:n,tx:[]});
+  inp.value="";save();render();
+}
+load();render();
+</script>
+</body>
+</html>
