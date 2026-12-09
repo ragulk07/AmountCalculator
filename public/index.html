@@ -189,6 +189,37 @@ function el(tag, cn, txt) {
   return e;
 }
 
+function downloadPersonTxt(p) {
+  var t = total(p);
+  var lines = [
+    "Person: " + p.name,
+    "Total: " + (t > 0 ? "+" : "") + fmt(t),
+    "Exported: " + new Date().toLocaleString(),
+    "----------------------------------------"
+  ];
+  if (!p.tx.length) {
+    lines.push("No transactions yet.");
+  } else {
+    lines.push("Transactions (" + p.tx.length + "):");
+    p.tx.forEach(function (x, i) {
+      var amtStr = (x.amt > 0 ? "+" : "") + fmt(x.amt);
+      var row = (i + 1) + ". " + new Date(x.date).toLocaleString() + " | " + amtStr;
+      if (x.note) row += " | " + x.note;
+      lines.push(row);
+    });
+  }
+  var blob = new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" });
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement("a");
+  var safeName = (p.name || "person").trim().replace(/[^a-zA-Z0-9_-]+/g, "_").replace(/^_+|_+$/g, "") || "person";
+  a.href = url;
+  a.download = safeName + ".txt";
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+}
+
 function checkLegacyImport() {
   try {
     var raw = localStorage.getItem(LOCAL_LEGACY_KEY);
@@ -319,9 +350,15 @@ function render() {
       c.appendChild(h);
     }
 
+    var actions = el("div", "row");
+    actions.style.marginTop = "10px";
+
+    var dl = el("button", "ghost", "Download .txt");
+    dl.type = "button";
+    dl.onclick = function () { downloadPersonTxt(p); };
+
     var del = el("button", "ghost", "Delete person");
     del.type = "button";
-    del.style.marginTop = "10px";
     var armed = false, tm;
     del.onclick = async function () {
       if (!armed) {
@@ -348,7 +385,9 @@ function render() {
         del.disabled = false;
       }
     };
-    c.appendChild(del);
+    actions.appendChild(dl);
+    actions.appendChild(del);
+    c.appendChild(actions);
     list.appendChild(c);
   });
 
